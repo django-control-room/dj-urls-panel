@@ -10,6 +10,7 @@ This module tests the URL testing features including:
 import json
 from unittest.mock import MagicMock, patch
 
+from django.templatetags.static import static
 from django.test import Client
 from django.urls import reverse
 
@@ -894,6 +895,16 @@ class TestUrlDetailView(UrlsPanelTestCase):
             
             self.assertEqual(response.status_code, 200)
             self.assertIn("url_parameters", response.context)
+
+    def test_url_detail_loads_request_controls_from_static_script(self):
+        with self.settings(DJ_URLS_PANEL_SETTINGS={"ENABLE_TESTING": True}):
+            url = reverse("dj_urls_panel:url_detail", kwargs={"pattern": "/admin/"})
+            response = self.client.get(url)
+
+        script_url = static("dj_urls_panel/js/detail_testing.js")
+        self.assertContains(response, f'src="{script_url}"')
+        self.assertContains(response, 'data-request-action="send"')
+        self.assertNotContains(response, "onclick=")
 
 
 class TestExcludeUrls(UrlsPanelTestCase):

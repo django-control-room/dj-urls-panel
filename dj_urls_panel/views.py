@@ -98,11 +98,7 @@ def url_detail(request, pattern):
         http_methods=url.get("http_methods", ["GET"]),
         url_parameters=url.get("url_parameters", []),
         serializer_info=url.get("serializer_info"),
-        serializer_fields_json=json.dumps(
-            url.get("serializer_info", {}).get("fields", [])
-            if url.get("serializer_info")
-            else []
-        ),
+        serializer_fields=(url.get("serializer_info") or {}).get("fields", []),
         enable_testing=enable_testing,
     )
     return render(request, "admin/dj_urls_panel/detail.html", context)

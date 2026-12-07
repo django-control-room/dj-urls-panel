@@ -57,17 +57,8 @@
 {% endblock %}
 
 {% block panel_scripts %}
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    // Highlights the static Usage Examples code blocks. The Test Request
-    // panel's curl/response code blocks are populated dynamically and rely
-    // on the plain "hljs" class for their dark background instead.
-    document.querySelectorAll('pre.dcr-code-viewer__body code.language-html, pre.dcr-code-viewer__body code.language-python').forEach(function (el) {
-        hljs.highlightElement(el);
-    });
-});
-</script>
+<script src="{% static 'dj_urls_panel/js/detail_highlight.js' %}" defer></script>
 {% if enable_testing %}
-{% include "admin/dj_urls_panel/detail_testing_scripts.html" %}
+<script src="{% static 'dj_urls_panel/js/detail_testing.js' %}" defer></script>
 {% endif %}
 {% endblock %}
