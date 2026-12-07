@@ -1,58 +1,41 @@
-{% load i18n %}
+const requestPanel = document.getElementById('dj-urls-panel-request');
+const { basePattern, baseUrl, executeRequestUrl, csrfToken } = requestPanel.dataset;
+const serializerFields = JSON.parse(
+    document.getElementById('dj-urls-panel-serializer-fields').textContent
+);
 
-<script>
-// Store serializer fields for sample generation
-const serializerFields = {{ serializer_fields_json|safe }};
-const basePattern = "{{ url.pattern|safe }}";
-const executeRequestUrl = "{% url 'dj_urls_panel:execute_request' %}";
-const csrfToken = "{{ csrf_token }}";
+const methodSelect = document.getElementById('test-method');
+const authTypeSelect = document.getElementById('auth-type');
+const methodsWithBody = ['POST', 'PUT', 'PATCH'];
 
-// Toggle body row visibility based on method
-document.getElementById('test-method').addEventListener('change', function() {
-    const bodyRow = document.getElementById('body-row');
-    const methodsWithBody = ['POST', 'PUT', 'PATCH'];
-    bodyRow.style.display = methodsWithBody.includes(this.value) ? '' : 'none';
+function updateBodyVisibility() {
+    document.getElementById('body-row').style.display = methodsWithBody.includes(methodSelect.value)
+        ? ''
+        : 'none';
+}
+
+methodSelect.addEventListener('change', function() {
+    updateBodyVisibility();
     updateCurlCommand();
 });
 
-// Toggle auth value input based on auth type
-document.getElementById('auth-type').addEventListener('change', function() {
-    const authValueInput = document.getElementById('auth-value');
-    if (this.value && this.value !== 'session') {
-        authValueInput.disabled = false;
-        if (this.value === 'basic') {
-            authValueInput.placeholder = "{% trans 'username:password' %}";
-        } else if (this.value === 'session_cookie') {
-            authValueInput.placeholder = "{% trans 'Enter session ID...' %}";
-        } else {
-            authValueInput.placeholder = "{% trans 'Enter token...' %}";
-        }
-    } else {
-        authValueInput.disabled = true;
-        authValueInput.value = '';
-        if (this.value === 'session') {
-            authValueInput.placeholder = "{% trans 'Using current admin session' %}";
-        } else {
-            authValueInput.placeholder = "{% trans 'Token or username:password...' %}";
-        }
+authTypeSelect.addEventListener('change', function() {
+    const option = authTypeSelect.selectedOptions[0];
+    const input = document.getElementById('auth-value');
+    input.disabled = !option.value || option.value === 'session';
+    input.placeholder = option.dataset.placeholder;
+    if (input.disabled) {
+        input.value = '';
     }
     updateCurlCommand();
 });
 
-// Update cURL when auth value changes
-document.getElementById('auth-value').addEventListener('input', updateCurlCommand);
-
-// Update cURL when body changes
-document.getElementById('request-body').addEventListener('input', updateCurlCommand);
-
-// Update URL when parameters change
-document.querySelectorAll('.url-param-input').forEach(function(input) {
-    input.addEventListener('input', updateUrlWithParams);
-});
-
-// Update URL when query parameters change
-document.querySelectorAll('.query-param-key, .query-param-value').forEach(function(input) {
-    input.addEventListener('input', updateUrlWithParams);
+requestPanel.addEventListener('input', function(event) {
+    if (event.target.matches('.url-param-input, .query-param-key, .query-param-value')) {
+        updateUrlWithParams();
+    } else if (event.target.matches('#auth-value, #request-body, .header-key, .header-value')) {
+        updateCurlCommand();
+    }
 });
 
 function cleanRegexSyntax(url) {
@@ -120,7 +103,7 @@ function updateUrlWithParams() {
     // Clean up any remaining regex syntax
     url = cleanRegexSyntax(url);
 
-    document.getElementById('test-url').value = "{{ base_url }}" + url + buildQueryString(getQueryParams());
+    document.getElementById('test-url').value = baseUrl + url + buildQueryString(getQueryParams());
 
     // Update cURL command when URL or query parameters change
     updateCurlCommand();
@@ -166,23 +149,15 @@ function updateSendButtonState() {
     }
 }
 
-function addHeader() {
-    const container = document.getElementById('headers-container');
-    const row = document.createElement('div');
-    row.className = 'dcr-form__row--stretch header-row';
-    row.innerHTML = `
-        <input type="text" class="dcr-input dj-urls-panel-mono header-key" placeholder="{% trans 'Header name' %}">
-        <input type="text" class="dcr-input dj-urls-panel-mono header-value" placeholder="{% trans 'Header value' %}">
-        <button type="button" class="dcr-btn dcr-btn--danger dcr-btn--ghost dcr-btn--icon-only dj-urls-panel-remove-row-btn" onclick="removeHeader(this)" aria-label="{% trans 'Remove header' %}" title="{% trans 'Remove header' %}">
-            <svg class="dcr-btn__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-        </button>
-    `;
+function appendBlankRow(containerId) {
+    const container = document.getElementById(containerId);
+    const row = container.firstElementChild.cloneNode(true);
+    row.querySelectorAll('input').forEach(input => input.value = '');
     container.appendChild(row);
+}
 
-    // Add event listeners to new inputs
-    row.querySelector('.header-key').addEventListener('input', updateCurlCommand);
-    row.querySelector('.header-value').addEventListener('input', updateCurlCommand);
-
+function addHeader() {
+    appendBlankRow('headers-container');
     updateCurlCommand();
 }
 
@@ -199,22 +174,7 @@ function removeHeader(btn) {
 }
 
 function addQueryParam() {
-    const container = document.getElementById('query-params-container');
-    const row = document.createElement('div');
-    row.className = 'dcr-form__row--stretch query-param-row';
-    row.innerHTML = `
-        <input type="text" class="dcr-input dj-urls-panel-mono query-param-key" placeholder="{% trans 'Parameter name' %}">
-        <input type="text" class="dcr-input dj-urls-panel-mono query-param-value" placeholder="{% trans 'Parameter value' %}">
-        <button type="button" class="dcr-btn dcr-btn--danger dcr-btn--ghost dcr-btn--icon-only dj-urls-panel-remove-row-btn" onclick="removeQueryParam(this)" aria-label="{% trans 'Remove parameter' %}" title="{% trans 'Remove parameter' %}">
-            <svg class="dcr-btn__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-        </button>
-    `;
-    container.appendChild(row);
-
-    // Add event listeners to new inputs
-    row.querySelector('.query-param-key').addEventListener('input', updateUrlWithParams);
-    row.querySelector('.query-param-value').addEventListener('input', updateUrlWithParams);
-
+    appendBlankRow('query-params-container');
     updateUrlWithParams();
 }
 
@@ -259,7 +219,7 @@ function formatJson() {
         const parsed = JSON.parse(textarea.value);
         textarea.value = JSON.stringify(parsed, null, 2);
     } catch (e) {
-        alert("{% trans 'Invalid JSON format' %}");
+        alert(requestPanel.dataset.invalidJson);
     }
 }
 
@@ -374,11 +334,11 @@ function copyCurlCommand() {
     const originalLabel = btn.textContent;
 
     navigator.clipboard.writeText(curlText).then(function() {
-        btn.textContent = "{% trans 'Copied!' %}";
+        btn.textContent = requestPanel.dataset.copied;
         setTimeout(function() { btn.textContent = originalLabel; }, 1500);
     }).catch(function(err) {
         console.error('Failed to copy:', err);
-        btn.textContent = "{% trans 'Failed' %}";
+        btn.textContent = requestPanel.dataset.copyFailed;
         setTimeout(function() { btn.textContent = originalLabel; }, 1500);
     });
 }
@@ -393,7 +353,7 @@ async function sendRequest() {
 
     // Show loading state
     responseRow.style.display = '';
-    responseStatus.textContent = '{% trans "Loading..." %}';
+    responseStatus.textContent = requestPanel.dataset.loading;
     responseStatus.className = 'dcr-badge';
     responseTime.textContent = '';
     responseBody.textContent = '';
@@ -412,7 +372,7 @@ async function sendRequest() {
         const result = await response.json();
 
         if (result.error) {
-            responseStatus.textContent = '{% trans "Error" %}';
+            responseStatus.textContent = requestPanel.dataset.error;
             responseStatus.className = 'dcr-badge dcr-badge--danger';
             responseBody.textContent = result.error;
             return;
@@ -446,19 +406,19 @@ async function sendRequest() {
         responseHeaders.textContent = headersText;
 
     } catch (e) {
-        responseStatus.textContent = '{% trans "Error" %}';
+        responseStatus.textContent = requestPanel.dataset.error;
         responseStatus.className = 'dcr-badge dcr-badge--danger';
-        responseBody.textContent = e.message || "{% trans 'Request failed' %}";
+        responseBody.textContent = e.message || requestPanel.dataset.requestFailed;
     }
 }
 
-function showResponseTab(tab, event) {
+function showResponseTab(button) {
     document.querySelectorAll('.dcr-tabs__tab[data-response-tab]').forEach(function(t) {
         t.classList.remove('active');
     });
-    event.target.classList.add('active');
+    button.classList.add('active');
 
-    if (tab === 'body') {
+    if (button.dataset.responseTab === 'body') {
         document.getElementById('response-body-container').style.display = '';
         document.getElementById('response-headers-container').style.display = 'none';
     } else {
@@ -467,25 +427,30 @@ function showResponseTab(tab, event) {
     }
 }
 
-// Initialize body row visibility
-document.addEventListener('DOMContentLoaded', function() {
-    const methodSelect = document.getElementById('test-method');
-    const method = methodSelect.value;
-    const bodyRow = document.getElementById('body-row');
-    const methodsWithBody = ['POST', 'PUT', 'PATCH'];
-    if (!methodsWithBody.includes(method)) {
-        bodyRow.style.display = 'none';
+const requestActions = {
+    'clear-url-param': clearUrlParam,
+    'remove-query-param': removeQueryParam,
+    'add-query-param': addQueryParam,
+    'remove-header': removeHeader,
+    'add-header': addHeader,
+    'format-json': formatJson,
+    'generate-sample-body': generateSampleBody,
+    'copy-curl': copyCurlCommand,
+    send: sendRequest,
+};
+
+requestPanel.addEventListener('click', function(event) {
+    const button = event.target.closest('button[data-request-action], button[data-response-tab]');
+    if (!button) {
+        return;
     }
-
-    // Add event listeners to existing header inputs
-    document.querySelectorAll('.header-key, .header-value').forEach(function(input) {
-        input.addEventListener('input', updateCurlCommand);
-    });
-
-    // Generate initial cURL command
-    updateCurlCommand();
-
-    // Set initial send button state
-    updateSendButtonState();
+    if (button.dataset.responseTab) {
+        showResponseTab(button);
+    } else {
+        requestActions[button.dataset.requestAction](button);
+    }
 });
-</script>
+
+updateBodyVisibility();
+updateCurlCommand();
+updateSendButtonState();
